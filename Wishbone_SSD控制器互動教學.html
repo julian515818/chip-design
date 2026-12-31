@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wishbone 匯流排互動教學</title>
+<meta name="claude:search" content="以 SSD 控制器為例的 Wishbone 匯流排互動教學頁（繁體中文）。可逐拍播放握手波形、輸入位址看解碼、比較仲裁策略與 Classic／Burst／Pipelined 效率，走完一次 4 KB 讀取流程，最後有觀念小測驗。">
+<style>
+:root{color-scheme:light;--bg:#f7f6f2;--card:#fff;--ink:#1d2330;--mute:#5d677a;--line:#dedbd2;--ok:#1a855b;--bad:#c92a46;--m:#1f5fd0;--ms:#dfe9fc;--s:#b8520a;--ss:#fde8d6;--soft:#f1efe8;--code:#1b2130}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#15181f;--card:#1d212b;--ink:#e8eaf0;--mute:#a3acbd;--line:#363d4c;--ok:#4fd19d;--bad:#ff7d92;--m:#7fb0ff;--ms:#22365c;--s:#ffa663;--ss:#4a2f1c;--soft:#262b37;--code:#10131a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#15181f;--card:#1d212b;--ink:#e8eaf0;--mute:#a3acbd;--line:#363d4c;--ok:#4fd19d;--bad:#ff7d92;--m:#7fb0ff;--ms:#22365c;--s:#ffa663;--ss:#4a2f1c;--soft:#262b37;--code:#10131a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:clamp(1.7rem,5vw,2.5rem);line-height:1.2;margin:0 0 6px}
+h2{font-size:1.3rem;line-height:1.35;margin:0 0 10px;display:flex;gap:10px;align-items:center}
+h3{font-size:1.05rem;margin:18px 0 6px}
+p{margin:0 0 12px}
+.num{flex:none;width:34px;height:34px;border-radius:50%;background:var(--m);color:var(--card);display:grid;place-items:center;font-size:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:18px}
+.sub,.note{color:var(--mute)}.note{font-size:.9rem}
+.mm{color:var(--m);font-weight:700}.sl{color:var(--s);font-weight:700}
+button,select,input{font:inherit;color:var(--ink)}
+button{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:10px;background:var(--soft);cursor:pointer}
+button:hover{border-color:var(--m)}button[aria-pressed=true]{background:var(--m);color:var(--card);border-color:var(--m);font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--m);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+.row>b{flex:none}
+label.sld{display:block;margin:10px 0}input[type=range]{width:100%;max-width:420px;display:block;height:32px;accent-color:var(--m)}
+input[type=text]{min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-family:ui-monospace,Consolas,monospace;width:190px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.box{background:var(--soft);border-radius:12px;padding:12px 14px;margin:10px 0}
+.box p:last-child{margin:0}
+svg{display:block;width:100%;height:auto}
+svg text{fill:var(--ink);font-family:inherit}
+code,.mono{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+pre{background:var(--code);color:#e6e9f2;border-radius:12px;padding:12px 0;margin:10px 0;overflow-x:auto;font:14px/1.65 ui-monospace,Consolas,monospace}
+pre div{padding:0 14px;border-left:4px solid transparent;white-space:pre;min-width:max-content}
+pre div.hl{background:#6b3c17;border-left-color:#ff9a4d}
+#arb svg,#thr svg{max-width:680px}details summary::before{content:'▸';margin-right:8px;color:var(--m)}details[open] summary::before{content:'▾'}details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+.bar{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;width:0;background:var(--m);transition:width .3s}
+footer{color:var(--mute);text-align:center;margin-top:26px;font-size:.9rem}
+@media (max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:480px){.card{padding:16px 12px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* 作者徽章 */
+.pu-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.pu-hd-main{flex:1}
+.pu-badge{flex:none;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.pu-t{display:flex;flex-direction:column;line-height:1.4;font-size:.9rem}.pu-t b{font-size:1.05rem}.pu-t span{color:var(--mute)}
+@media (max-width:700px){.pu-hd{flex-direction:column-reverse}.pu-badge{align-self:flex-end}}
+/* 架構圖 */
+.blk rect{fill:var(--card);stroke:var(--mute);stroke-width:1.4}.blk text{font-size:12px;text-anchor:middle;font-weight:700}.blk .t2{font-size:10px;font-weight:400;fill:var(--mute)}
+.blk[role=button]{cursor:pointer}
+.blk.M rect{fill:var(--ms);stroke:var(--m)}.blk.S rect{fill:var(--ss);stroke:var(--s)}.blk.on rect{stroke-width:3.5}
+.wire{stroke:var(--line);stroke-width:2;fill:none}.hot{stroke-width:4;fill:none}
+/* 波形 */
+.wv text{font-size:11px}.wv .c{stroke:var(--mute)}.wv .m{stroke:var(--m)}.wv .s{stroke:var(--s)}
+.wv path{fill:none;stroke-width:2}.wv rect.m{fill:var(--ms)}.wv rect.s{fill:var(--ss)}.wv .cur{fill:var(--soft)}
+/* 卡通老師 */
+.avwrap{position:relative;display:flex;flex-direction:column;align-items:center}
+.av{width:100%;max-width:180px;cursor:pointer;user-select:none;background:none;border:0;padding:0}
+.av svg{overflow:visible}
+.av .bodyg{animation:bob 3.2s ease-in-out infinite;transform-origin:100px 200px}
+.av .eyes{animation:blink 4.6s infinite;transform-box:fill-box;transform-origin:center}
+.av .hairL{animation:sway 3.2s ease-in-out infinite;transform-box:fill-box;transform-origin:top center}
+.av .brow{transition:transform .3s;transform-box:fill-box}.av .browL{transform-origin:right center}.av .browR{transform-origin:left center}
+.av .mo{opacity:0;transition:opacity .25s}.av .mo.n{opacity:1}
+.av .blush,.av .sweat,.av .spark{opacity:0;transition:opacity .3s}
+.av.smile .mo.n,.av.frown .mo.n{opacity:0}.av.smile .mo.s{opacity:1}.av.frown .mo.f{opacity:1}
+.av.smile .blush{opacity:.55}.av.smile .spark{opacity:1}.av.frown .sweat{opacity:.9}
+.av.smile .brow{transform:translateY(-3px)}.av.frown .browL{transform:rotate(14deg) translateY(2px)}.av.frown .browR{transform:rotate(-14deg) translateY(2px)}
+.av.hop svg{animation:hop .7s ease}.av.shake svg{animation:shake .55s ease}
+.av .spark{animation:twinkle 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center;fill:#e0a100}
+@keyframes bob{50%{transform:translateY(-3px)}}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes sway{50%{transform:rotate(6deg)}}
+@keyframes hop{0%,100%{transform:translateY(0)}30%{transform:translateY(-16px)}55%{transform:translateY(0)}75%{transform:translateY(-6px)}}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px) rotate(-3deg)}40%{transform:translateX(7px) rotate(3deg)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+@keyframes twinkle{50%{transform:scale(1.35)}}
+.bubble{position:relative;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:8px 12px;font-size:.95rem;line-height:1.55;margin-bottom:12px;max-width:300px;text-align:center}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);border:8px solid transparent;border-top-color:var(--line);border-bottom:0}
+.bubble.good{border-color:var(--ok)}.bubble.good::after{border-top-color:var(--ok)}.bubble.bad{border-color:var(--bad)}.bubble.bad::after{border-top-color:var(--bad)}
+.intro{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px;align-items:center}
+.qgrid{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:18px;align-items:start}.qgrid .avwrap{position:sticky;top:12px}
+@media (max-width:860px){.intro,.qgrid{grid-template-columns:minmax(0,1fr)}.intro .av,.qgrid .av{max-width:130px}.qgrid .avwrap{position:static;order:-1}}
+</style>
+</head>
+<body><div class="wrap">
+<header class="pu-hd">
+ <div class="pu-hd-main"><h1>Wishbone 匯流排：從握手到 SSD 控制器</h1>
+ <p class="sub">晶片設計 ・ 互動教學：Wishbone 的原理與協定運作方式</p></div>
+ <div class="pu-badge"><div class="pu-t"><b>靜宜大學</b><span>晶片設計學士學位學程</span><span>劉志俊 老師</span></div></div>
+</header>
+
+<section class="card">
+ <h2><span class="num">0</span>Wishbone 是什麼？</h2>
+ <div class="intro"><div>
+  <p>SSD 控制器是一顆 SoC，裡面有 CPU、DMA、快閃記憶體控制器、DRAM 控制器等許多 IP。若每兩個 IP 都用自己的接法，接線和驗證都會失控。</p>
+  <p><b>Wishbone</b> 是一份開放的晶片內互連規格，規定 IP 之間「用哪些信號、怎麼一問一答」。發問的一方叫 <span class="mm">Master（主端）</span>，回應的一方叫 <span class="sl">Slave（從端）</span>。</p>
+  <div class="box"><p><b>一句話直覺：</b>Master 舉手說「我要」（STB），Slave 點頭說「好了」（ACK）。兩者同時成立的那個時脈邊緣，傳輸就完成。</p></div>
+ </div>
+ <div class="avwrap"><div class="bubble" id="bub1">嗨！我是許願骨老師。點我聽故事！</div><button class="av" id="av1" aria-label="點我聽故事"></button></div></div>
+ <h3>點選方塊，認識這顆教學用 SSD 控制器</h3>
+ <div class="two"><div id="arch0"></div><div class="box" id="archInfo" aria-live="polite"></div></div>
+ <p class="note">這是為教學簡化的架構，位址與暫存器皆為自訂範例。商用 SSD 控制器因頻寬需求，主資料路徑多採用 AXI 等匯流排；Wishbone 常見於開源 IP 與 FPGA 設計。</p>
+</section>
+
+<section class="card">
+ <h2><span class="num">1</span>信號：誰驅動？代表什麼？</h2>
+ <p>顏色全頁一致：<span class="mm">藍色由 Master 驅動</span>，<span class="sl">橘色由 Slave 驅動</span>。點選信號看說明。</p>
+ <div class="row" id="sigs"></div>
+ <div class="box" id="sigInfo" aria-live="polite"></div>
+ <p class="note">命名規則：字尾 _O 是該模組的輸出、_I 是輸入。所以 Master 的 STB_O 接到 Slave 的 STB_I。CLK 與 RST 由 SYSCON 模組統一提供。</p>
+</section>
+
+<section class="card">
+ <h2><span class="num">2</span>Classic 握手：一拍一拍看</h2>
+ <div class="row" id="scn"></div>
+ <label class="sld" for="ws">等待週期（wait state）：<b id="wsv">2</b> 拍<input type="range" id="ws" min="0" max="3" value="2"></label>
+ <div class="two"><div id="wires"></div><div id="wave"></div></div>
+ <div class="bar"><i id="hsbar"></i></div>
+ <div class="row"><button id="h0">⟲ 重來</button><button id="hp">◀ 上一步</button><button id="hn">下一步 ▶</button><button id="ha">▶ 自動播放</button></div>
+ <div class="box" id="hsInfo" aria-live="polite"></div>
+ <details><summary>看 Verilog：NFC 暫存器的 Slave 介面怎麼寫</summary>
+<pre id="vlog"></pre>
+ <p class="note">ACK 經過暫存器輸出，所以至少有 1 個等待週期；式中的 <code>~ack_o</code> 防止同一筆請求被回應兩次。</p></details>
+</section>
+
+<section class="card">
+ <h2><span class="num">3</span>位址解碼與位元組選擇</h2>
+ <p>位址送到互連（INTERCON）後，由高位元決定是哪個 Slave。只有被選中的 Slave 會收到 STB，其他 Slave 不理會這筆交易。</p>
+ <div class="row"><label for="adr"><b>位址 0x</b></label><input type="text" id="adr" value="10000004" maxlength="9" autocomplete="off" spellcheck="false"></div>
+ <div class="row" id="adrP"></div>
+ <div class="row"><b>寫入大小</b><span class="row" id="szB" style="margin:0"></span></div>
+ <div class="two"><div id="arch3"></div><div><div class="box" id="decInfo" aria-live="polite"></div><div id="lanes"></div></div></div>
+</section>
+
+<section class="card">
+ <h2><span class="num">4</span>仲裁：CPU 和 DMA 同時要用怎麼辦？</h2>
+ <p>Master 拉高 <b>CYC</b> 就是在要求匯流排。仲裁器一次只授權一位，而且等目前的 Master 放下 CYC 才換人。情境：DMA 連續搬 3 段頁資料到 DRAM（每段 6 拍），CPU 要做 4 筆短存取（每筆 2 拍）。</p>
+ <div class="row"><b>互連架構</b><span class="row" id="topB" style="margin:0"></span></div>
+ <div class="row"><b>CPU 存取對象</b><span class="row" id="tgtB" style="margin:0"></span></div>
+ <div class="row"><b>仲裁策略</b><span class="row" id="polB" style="margin:0"></span></div>
+ <div id="arb"></div>
+ <div class="box" id="arbInfo" aria-live="polite"></div>
+ <p class="note">Wishbone 規格不限定拓撲與仲裁方式，由系統設計者決定。圖中忽略交接時的空拍。</p>
+</section>
+
+<section class="card">
+ <h2><span class="num">5</span>三種傳輸模式：誰搬得快？</h2>
+ <p>SSD 每次讀取都要搬整頁資料。以 32 位元匯流排計算，4 KB = 1024 筆。每筆都等 ACK 才發下一筆，延遲就會被放大。</p>
+ <div class="two"><label class="sld" for="lat">Slave 延遲 L：<b id="latv">2</b> 拍<input type="range" id="lat" min="1" max="3" value="2"></label>
+ <label class="sld" for="dep">Pipelined 的 Slave 可容納未完成請求：<b id="depv">4</b> 筆<input type="range" id="dep" min="1" max="4" value="4"></label></div>
+ <div id="thr"></div>
+ <p class="note">圖示為 6 筆讀取。藍＝請求（數字為第幾筆），橘＝ACK，紅框＝STALL，請求被擋住。</p>
+ <h3>搬完 4 KB 要多久？（100 MHz、32 位元，理論峰值 400 MB/s）</h3>
+ <div id="thrBars"></div>
+ <div class="box" id="thrInfo" aria-live="polite"></div>
+</section>
+
+<section class="card">
+ <h2><span class="num">6</span>實戰：主機讀取 4 KB，匯流排上發生什麼事？</h2>
+ <div class="two"><div id="arch6"></div><pre id="ccode"></pre></div>
+ <div class="bar"><i id="flbar"></i></div>
+ <div class="row"><button id="f0">⟲ 重來</button><button id="fp">◀ 上一步</button><button id="fn">下一步 ▶</button><button id="fa">▶ 自動播放</button></div>
+ <div class="box" id="flInfo" aria-live="polite"></div>
+</section>
+
+<section class="card">
+ <h2><span class="num">7</span>小測驗</h2>
+ <div class="qgrid"><div id="quiz"></div><div class="avwrap"><div class="bubble" id="bub2">來考考你！答對我會笑，答錯我會皺眉喔。</div><button class="av" id="av2" aria-label="許願骨老師"></button></div></div>
+</section>
+<footer>Wishbone 互動教學 ・ 單一 HTML 檔，可離線開啟<br>參考：WISHBONE SoC Interconnection Architecture, Revision B.3／B.4（OpenCores）</footer>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i), still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const hex=(n,w=8)=>{const s=(n>>>0).toString(16).toUpperCase().padStart(w,'0');return '0x'+(w===8?s.slice(0,4)+'_'+s.slice(4):s)};
+/* 單選按鈕組 */
+function pick(el,opts,val,cb){el.innerHTML=opts.map(o=>`<button data-v="${o[0]}" aria-pressed="${o[0]===val}">${o[1]}</button>`).join('');
+ el.onclick=e=>{const b=e.target.closest('button');if(!b)return;[...el.children].forEach(x=>x.setAttribute('aria-pressed',x===b));cb(b.dataset.v)}}
+/* 逐步播放器 */
+function player(p,len,render){let i=0,tm=null;const [a,b,c,d]=p.map($);
+ const stop=()=>{clearInterval(tm);tm=null;d.textContent='▶ 自動播放'};
+ const go=n=>{i=Math.max(0,Math.min(len()-1,n));b.disabled=i===0;c.disabled=i===len()-1;render(i);if(i===len()-1)stop()};
+ a.onclick=()=>{stop();go(0)};b.onclick=()=>{stop();go(i-1)};c.onclick=()=>{stop();go(i+1)};
+ d.onclick=()=>{if(tm)return stop();if(i===len()-1)go(0);d.textContent='❚❚ 暫停';tm=setInterval(()=>go(i+1),1500)};
+ return {reset(){stop();go(0)}}}
+
+/* ---------- 架構圖 ---------- */
+const MX={CPU:110,DMA:250}, SL=[['SRAM','SRAM','韌體'],['NFC','NFC','快閃控制'],['NVME','NVMe','主機前端'],['DREG','DMA','暫存器'],['DRAM','DRAM','緩衝／L2P']];
+const SX={};SL.forEach((s,i)=>SX[s[0]]=40+70*i);
+function arch(el,{m,s,w,sel,click}={}){
+ const B=(id,x,y,wd,h,a,b,c)=>`<g class="blk ${c} ${[m,s,sel].includes(id)?'on':''}" data-id="${id}" ${click?`role="button" tabindex="0" aria-label="${a} ${b}"`:''}><rect x="${x-wd/2}" y="${y}" width="${wd}" height="${h}" rx="7"/><text x="${x}" y="${y+h/2+(b?-2:id==='BUS'?-2:4)}">${a}</text>${b?`<text class="t2" x="${x}" y="${y+h/2+12}">${b}</text>`:''}</g>`;
+ let o='<svg viewBox="0 0 360 272" role="'+(click?'group':'img')+'" aria-label="SSD 控制器架構圖">';
+ for(const k in MX)o+=`<path class="wire" d="M${MX[k]} 48V86"/>`;
+ for(const k in SX)o+=`<path class="wire" d="M${SX[k]} 128V164"/>`;
+ o+=`<path class="wire" d="M${SX.NFC} 206V232M${SX.NVME} 206V232"/>`;
+ const col=w?'var(--m)':'var(--s)';
+ const fwd=m&&s?`M${MX[m]} 48V120H${SX[s]}V164`:'', back=m&&s?`M${SX[s]} 164V120H${MX[m]}V48`:'';
+ o+=B('BUS',180,86,344,42,'INTERCON','','');
+ if(fwd)o+=`<path class="hot" stroke="${col}" d="${fwd}"/>`+(still?'':`<circle r="7" fill="${col}" stroke="var(--card)" stroke-width="2"><animateMotion dur="1.2s" repeatCount="indefinite" path="${w?fwd:back}"/></circle>`);
+ o+=B('CPU',MX.CPU,6,110,42,'CPU','跑 FTL 韌體','M')+B('DMA',MX.DMA,6,110,42,'DMA','搬資料引擎','M');
+ SL.forEach(x=>o+=B(x[0],SX[x[0]],164,64,42,x[1],x[2],'S'));
+ o+=B('NAND',SX.NFC,232,66,32,'NAND','','')+B('HOST',SX.NVME,232,66,32,'主機 PC','','');
+ el.innerHTML=o+'</svg>';
+ if(click)el.querySelectorAll('.blk').forEach(g=>{g.onclick=()=>click(g.dataset.id);g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();click(g.dataset.id);el.querySelector(`[data-id="${g.dataset.id}"]`).focus()}}})}
+const INFO={
+ CPU:['CPU（Master）','執行 FTL（Flash Translation Layer）韌體：把主機的邏輯位址換成 NAND 的實體位址，再透過 Wishbone 設定各個硬體。'],
+ DMA:['DMA 引擎（Master）','不必麻煩 CPU，自己發起交易搬整頁資料。它同時有一個 Slave 介面，讓 CPU 寫入來源、目的與長度。一個 IP 可以同時具有兩種介面。'],
+ BUS:['互連（INTERCON）','負責位址解碼（選哪個 Slave）、仲裁（選哪個 Master）與資料多工。規格不規定拓撲，可以是點對點、資料流、共享匯流排或交叉開關（crossbar）。'],
+ SRAM:['SRAM（Slave）','0x0000_0000 起。存放韌體程式與堆疊，延遲短。'],
+ NFC:['NFC 快閃控制器（Slave）','0x1000_0000 起。CPU 寫它的暫存器下達讀、寫、抹除命令；它負責 NAND 時序，並內含 ECC 錯誤更正與頁緩衝區。'],
+ NVME:['NVMe 前端（Slave）','0x3000_0000 起。接收主機命令，並把資料經 PCIe 送回主機。'],
+ DREG:['DMA 暫存器（Slave）','0x4000_0000 起。CPU 在這裡設定 DMA 的來源、目的、長度與啟動位元。'],
+ DRAM:['DRAM 控制器（Slave）','0x8000_0000 起。當作資料緩衝區，也存放 L2P（邏輯對實體）對照表。延遲較長，適合 burst 或 pipelined 傳輸。'],
+ NAND:['NAND 快閃晶片','不在 Wishbone 上。它走自己的 NAND 介面，由 NFC 轉接。'],
+ HOST:['主機 PC','不在 Wishbone 上。它走 PCIe／NVMe，由 NVMe 前端轉接。']};
+function show0(id){arch($('arch0'),{sel:id,click:show0});$('archInfo').innerHTML=`<p><b>${INFO[id][0]}</b></p><p>${INFO[id][1]}</p>`}
+show0('BUS');
+
+/* ---------- 信號 ---------- */
+const SIG={
+ CYC:['m','Cycle（匯流排週期）','整段交易期間保持為 1，表示「我正在使用匯流排」。仲裁器靠它判斷誰在要求、何時可以換人。','DMA 搬一整段頁資料時，CYC 從第一筆維持到最後一筆。'],
+ STB:['m','Strobe（選通）','為 1 表示「現在這一筆請求有效」。STB 為 1 時，CYC 也必須為 1。','CPU 要寫 NFC 的列位址暫存器時，拉高 STB。'],
+ WE:['m','Write Enable（寫入致能）','1＝寫入，0＝讀取。','寫 NFC_CMD 時 WE = 1；讀 NFC_STATUS 時 WE = 0。'],
+ ADR:['m','Address（位址）','要存取哪裡。高位元選 Slave，低位元選 Slave 裡的暫存器。','0x1000_0004 是 NFC 的 ROW 暫存器。'],
+ SEL:['m','Select（位元組選擇）','資料匯流排上哪些位元組有效。32 位元匯流排有 4 條。','只改 L2P 項目的最低位元組時，SEL = 0001。'],
+ 'DAT（寫）':['m','Data Out（Master 寫出的資料）','寫入時由 Master 驅動。讀、寫資料是分開的兩組線，不必用三態匯流排。','NAND 實體頁位址 0x0005_A3C7。'],
+ 'DAT（讀）':['s','Data In（Slave 回傳的資料）','讀取時由 Slave 驅動，在 ACK 為 1 時有效。','NFC_STATUS 回傳 1，表示頁資料已就緒。'],
+ ACK:['s','Acknowledge（正常結束）','Slave 說「這筆完成了」。必須在 CYC 與 STB 都為 1 的請求之後才產生。','NFC 收下列位址後，回 ACK。'],
+ ERR:['s','Error（異常結束，選用）','這筆交易失敗。Master 之後怎麼處理，由設計者決定。','CPU 存取沒有對應 Slave 的位址，互連回 ERR。'],
+ RTY:['s','Retry（請重試，選用）','現在沒辦法處理，請稍後再來。','NFC 還在忙，先請 CPU 放開匯流排、晚點再試。'],
+ STALL:['s','Stall（暫停，B4 pipelined 模式）','為 1 時表示請求還沒被收下，Master 要維持同一筆請求。','DRAM 控制器的請求佇列滿了，請 DMA 等一下。'],
+ 'CTI／BTE':['m','Cycle Type／Burst Type（標籤信號，選用）','預告這是連續傳輸：CTI=000 是 classic、010 是位址遞增、111 是最後一筆。Slave 因此能提早準備下一筆。','DMA 讀頁緩衝區時，前面各筆用 010，最後一筆用 111。']};
+pick($('sigs'),Object.keys(SIG).map(k=>[k,`<span class="${SIG[k][0]==='m'?'':'sg'}">${k}</span>`]),'STB',showSig);
+function showSig(k){const s=SIG[k];$('sigInfo').innerHTML=`<p><b>${k}：${s[1]}</b>　<span class="${s[0]==='m'?'mm':'sl'}">${s[0]==='m'?'Master → Slave':'Slave → Master'}</span></p><p>${s[2]}</p><p><b>SSD 例子：</b>${s[3]}</p>`}
+showSig('STB');
+
+/* ---------- 波形 ---------- */
+function wave(rows,n,cur){const L=66,cw=(356-L)/n,rh=27,H=22+rows.length*rh;
+ let o=`<svg class="wv" viewBox="0 0 360 ${H}" role="img" aria-label="波形圖，目前在 T${cur}"><rect class="cur" x="${L+cur*cw}" y="0" width="${cw}" height="${H}"/>`;
+ for(let i=0;i<n;i++)o+=`<text x="${L+(i+.5)*cw}" y="13" text-anchor="middle">T${i}</text>`;
+ rows.forEach((r,j)=>{const y=22+j*rh,hi=y+5,lo=y+20;o+=`<text x="2" y="${y+17}">${r.n}</text>`;let d='';
+  if(r.clk){for(let i=0;i<=cur;i++){const x=L+i*cw;d+=`${i?'L':'M'}${x} ${lo}V${hi}H${x+cw/2}V${lo}H${x+cw}`}}
+  else if(r.bus){for(let i=0;i<=cur;){const v=r.v[i];let k=i;while(k<=cur&&r.v[k]===v)k++;const x=L+i*cw,w=(k-i)*cw;
+    o+=v?`<rect class="${r.k}" x="${x+1}" y="${hi}" width="${w-2}" height="15" rx="3" stroke-width="1.5"/><text x="${x+w/2}" y="${y+16.5}" text-anchor="middle" style="font-size:${w<52?9:10.5}px">${v}</text>`:`<path class="c" d="M${x} ${y+12}H${x+w}" stroke-dasharray="3 3"/>`;i=k}}
+  else for(let i=0;i<=cur;i++){const x=L+i*cw,Y=r.v[i]?hi:lo;d+=`${i?'V':'M'+x+' '}${Y}H${x+cw}`}
+  if(d)o+=`<path class="${r.k}" d="${d}"/>`});
+ return o+'</svg>'}
+
+/* ---------- 握手 ---------- */
+const SC={w:{t:'寫 NFC_ROW',we:1,a:0x10000004,d:'0x5A3C7',end:'ACK',s:'NFC',on:'CPU 要把 NAND 列位址 0x5A3C7 寫進 NFC 的 ROW 暫存器。'},
+ r:{t:'讀 NFC_STATUS',we:0,a:0x10000008,d:'0x1',end:'ACK',s:'NFC',on:'CPU 要讀 NFC 狀態，看頁資料好了沒。'},
+ e:{t:'存取無效位址（ERR）',we:0,a:0x70000000,d:'',end:'ERR',s:'互連',on:'韌體有 bug，讀了沒有對應任何 Slave 的位址。'},
+ y:{t:'NFC 忙碌（RTY）',we:1,a:0x10000000,d:'0x30',end:'RTY',s:'NFC',on:'NFC 還在執行上一個命令，CPU 又想寫入新命令。'}};
+let sc='w',W=2;
+const HS=player(['h0','hp','hn','ha'],()=>W+3,i=>{
+ const c=SC[sc],n=W+3,act=t=>t>=1&&t<=W+1,fin=t=>t===W+1,A=(f,v)=>Array.from({length:n},(_,t)=>f(t)?v:(typeof v==='string'?'':0));
+ const rows=[{n:'CLK',clk:1,k:'c'},{n:'CYC_O',v:A(act,1),k:'m'},{n:'STB_O',v:A(act,1),k:'m'},{n:'WE_O',v:A(act,c.we),k:'m'},{n:'ADR_O',bus:1,v:A(act,hex(c.a)),k:'m'},
+  c.we?{n:'DAT_O',bus:1,v:A(act,c.d),k:'m'}:{n:'DAT_I',bus:1,v:A(fin,c.d),k:'s'},{n:c.end+'_I',v:A(fin,1),k:'s'}];
+ $('wave').innerHTML=wave(rows,n,i);
+ let o='<svg viewBox="0 0 360 216" role="img" aria-label="Master 與 Slave 目前的信號值"><g class="blk M"><rect x="4" y="4" width="76" height="208" rx="10"/><text x="42" y="104">CPU</text><text class="t2" x="42" y="120">Master</text></g><g class="blk S"><rect x="280" y="4" width="76" height="208" rx="10"/><text x="318" y="104">'+c.s+'</text><text class="t2" x="318" y="120">'+(c.s==='NFC'?'Slave':'預設回應')+'</text></g>';
+ rows.slice(1).forEach((r,j)=>{const y=26+j*34,v=r.v[i],on=!!v,m=r.k==='m',cl=on?`var(--${r.k})`:'var(--line)';
+  o+=`<path d="M82 ${y}H278" stroke="${cl}" stroke-width="${on?3.5:2}"/><path d="${m?`M278 ${y}l-9 -5v10z`:`M82 ${y}l9 -5v10z`}" fill="${cl}"/><text x="180" y="${y-6}" text-anchor="middle" style="font-size:12px;font-weight:${on?700:400}">${r.n.replace(/_.$/,'')} = ${r.bus?(v||'—'):v}</text>`});
+ $('wires').innerHTML=o+'</svg>';$('hsbar').style.width=100*i/(n-1)+'%';
+ let t;if(i===0)t=`<b>T0 閒置：</b>CYC = STB = 0，匯流排沒有交易。${c.on}`;
+ else if(i===W+2)t={ACK:'<b>交易結束：</b>T'+(i-1)+' 結束的時脈上升緣，Master 看到 ACK = 1，'+(c.we?'知道資料已被收下':'把 DAT_I 存起來')+'，隨即放下 STB 和 CYC，Slave 也放下 ACK。這筆共用了 '+(W+1)+' 拍。',ERR:'<b>以錯誤結束：</b>Master 放下 STB 和 CYC。接下來通常進入 bus error 例外處理，由韌體記錄錯誤。',RTY:'<b>先放棄這一次：</b>Master 放下 STB 和 CYC，把匯流排讓給 DMA 等其他 Master，稍後再重新發起。'}[c.end];
+ else{t=i===1?'<b>T1 提出請求：</b>Master 同時送出 ADR、WE'+(c.we?'、DAT_O':'')+'，並拉高 CYC 與 STB。':`<b>T${i} 維持請求：</b>Master 的信號全部保持不變。`;
+  t+=i===W+1?{ACK:' Slave 準備好了，拉高 <span class="sl">ACK</span>'+(c.we?'。':'，並同時送出有效的 DAT_I。'),ERR:' 沒有 Slave 認領這個位址，互連拉高 <span class="sl">ERR</span>，避免 CPU 永遠等下去。',RTY:' NFC 不收這筆，拉高 <span class="sl">RTY</span>。'}[c.end]:' 還沒有回應，這一拍是等待週期。Slave 靠「晚一點 ACK」就能控制速度。'}
+ $('hsInfo').innerHTML=`<p>${t}</p>`});
+pick($('scn'),Object.keys(SC).map(k=>[k,SC[k].t]),'w',v=>{sc=v;HS.reset()});
+$('ws').oninput=e=>{W=+e.target.value;$('wsv').textContent=W;HS.reset()};HS.reset();
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const code=(el,s,h)=>{el.innerHTML=s.split('\n').map((l,i)=>`<div class="${i===h?'hl':''}">${esc(l)||' '}</div>`).join('');const x=el.querySelector('.hl');if(x&&el.scrollHeight>el.clientHeight)el.scrollTop=x.offsetTop-el.offsetTop-60};
+code($('vlog'),`module nfc_regs (
+  input             clk_i, rst_i,
+  input             cyc_i, stb_i, we_i,
+  input      [3:0]  sel_i,
+  input      [31:0] adr_i, dat_i,
+  input             page_ready,
+  output reg [31:0] dat_o,
+  output reg        ack_o
+);
+  reg [31:0] cmd, row;
+  integer i;
+  wire req = cyc_i & stb_i & ~ack_o;  // 新的有效請求
+
+  always @(posedge clk_i)
+    if (rst_i) begin
+      ack_o <= 1'b0;  cmd <= 0;  row <= 0;
+    end else begin
+      ack_o <= req;                   // 下一拍回應
+      if (req & we_i)                 // 寫入：依 SEL 更新位元組
+        for (i = 0; i < 4; i = i + 1)
+          if (sel_i[i]) case (adr_i[3:2])
+            2'd0: cmd[8*i +: 8] <= dat_i[8*i +: 8];
+            2'd1: row[8*i +: 8] <= dat_i[8*i +: 8];
+            default: ;
+          endcase
+      if (req & ~we_i)                // 讀取
+        case (adr_i[3:2])
+          2'd0:    dat_o <= cmd;
+          2'd1:    dat_o <= row;
+          2'd2:    dat_o <= {31'b0, page_ready};
+          default: dat_o <= 32'b0;
+        endcase
+    end
+endmodule`,-1);
+
+/* ---------- 位址解碼 ---------- */
+const decode=a=>{const h=a>>>28;return h>=8?'DRAM':({0:'SRAM',1:'NFC',3:'NVME',4:'DREG'})[h]||null};
+let size=4;
+function dec(){const raw=$('adr').value.replace(/^0x/i,'').replace(/_/g,'');
+ if(!/^[0-9a-f]{1,8}$/i.test(raw)){$('decInfo').innerHTML='<p>請輸入 1 到 8 位十六進位數字，例如 10000004。</p>';$('lanes').innerHTML='';arch($('arch3'));return}
+ const a=parseInt(raw,16),s=decode(a),off=a&3,al=a%size===0;
+ arch($('arch3'),s?{m:'CPU',s,w:1}:{sel:'BUS'});
+ const mask=al?((1<<size)-1)<<off:0,sel=mask.toString(2).padStart(4,'0');
+ $('decInfo').innerHTML=`<p>位址 <b class="mono">${hex(a)}</b>，最高 4 位元 = <b class="mono">${(a>>>28).toString(16).toUpperCase()}</b></p><p>${s?`選中 <b class="sl">${INFO[s][0]}</b>，只有它的 STB_I = 1。`:'<b style="color:var(--bad)">沒有 Slave 對應</b>，由互連回 ERR 結束交易。'}</p><p>${al?`寫入 ${size} 個位元組 → <b class="mono mm">SEL = ${sel}</b>`:`<b style="color:var(--bad)">未對齊：</b>${size} 位元組資料的位址必須是 ${size} 的倍數。CPU 要拆成多筆，或產生例外。`}</p>`;
+ let o='<svg viewBox="0 0 360 74" role="img" aria-label="位元組通道">';for(let b=3;b>=0;b--){const x=4+(3-b)*89,on=mask>>b&1;o+=`<rect x="${x}" y="4" width="84" height="40" rx="6" fill="${on?'var(--ms)':'var(--soft)'}" stroke="${on?'var(--m)':'var(--line)'}" stroke-width="2"/><text x="${x+42}" y="29" text-anchor="middle" style="font-size:12px;font-weight:${on?700:400}">[${b*8+7}:${b*8}]</text><text x="${x+42}" y="62" text-anchor="middle" style="font-size:12px">SEL[${b}] = ${on}</text>`}
+ $('lanes').innerHTML=o+'</svg><p class="note">以 little-endian 排列：位址最低的位元組放在 [7:0]。</p>'}
+const AP=[['10000004','NFC_ROW'],['30000010','NVMe 命令'],['810048D0','L2P 表'],['810048D2','L2P 高半字'],['70000000','無效位址']];
+$('adrP').innerHTML=AP.map(p=>`<button data-a="${p[0]}">${p[1]}</button>`).join('');
+$('adrP').onclick=e=>{const b=e.target.closest('button');if(b){$('adr').value=b.dataset.a;dec()}};
+$('adr').oninput=dec;pick($('szB'),[['4','4 位元組'],['2','2 位元組'],['1','1 位元組']],'4',v=>{size=+v;dec()});dec();
+
+/* ---------- 仲裁 ---------- */
+let top_='sh',tgt='NFC',pol='rr';
+function simArb(top,tg,po){const conf=top==='sh'||tg==='DRAM',c=[],d=[];let cr=4,dr=3,ready=0,own=null,left=0,last='d',cl=0,dl=0,t=0;
+ for(;(cr||dr)&&t<60;t++){const cq=cr>0&&t>=ready,dq=dr>0;let cg=false,dg=false;
+  if(conf){if(!own){own=cq&&dq?(po==='cpu'?'c':po==='dma'?'d':last==='c'?'d':'c'):cq?'c':dq?'d':null;if(own){left=own==='c'?2:6;last=own}}
+   cg=own==='c';dg=own==='d';if(own&&--left===0){if(own==='c'){cr--;ready=t+3}else dr--;own=null}}
+  else{if(cq){cg=true;if(++cl===2){cl=0;cr--;ready=t+3}}if(dq){dg=true;if(++dl===6){dl=0;dr--}}}
+  c.push(cg?2:cq?1:0);d.push(dg?2:dq?1:0)}
+ return {c,d,end:t,cw:c.filter(x=>x===1).length,dw:d.filter(x=>x===1).length,conf}}
+function arbR(){const r=simArb(top_,tgt,pol),cw=300/32;
+ let o='<svg viewBox="0 0 360 112" role="img" aria-label="仲裁時間軸">';
+ [['CPU',r.c,'m'],['DMA',r.d,'s']].forEach(([n,v,k],j)=>{const y=8+j*40;o+=`<text x="4" y="${y+20}" style="font-size:12px;font-weight:700">${n}</text>`;
+  v.forEach((x,i)=>o+=`<rect x="${46+i*cw}" y="${y}" width="${cw-1}" height="30" rx="2" fill="${x===2?`var(--${k})`:x===1?'var(--bad)':'var(--soft)'}" ${x===1?'opacity=".45"':''}/>`)});
+ for(let i=0;i<=32;i+=8)o+=`<text x="${46+i*cw}" y="104" text-anchor="middle" style="font-size:11px">${i}</text>`;
+ $('arb').innerHTML=o+'</svg><p class="note">藍＝CPU 使用中，橘＝DMA 使用中，淡紅＝已拉高 CYC 但在等待。橫軸單位：時脈。</p>';
+ const why=!r.conf?'交叉開關讓不同的 Master 同時存取不同的 Slave，兩條路互不干擾，代價是更多多工器與繞線。':(top_==='xb'?'即使是交叉開關，兩個 Master 搶同一個 Slave（DRAM）時還是要排隊。':'共享匯流排一次只能有一筆交易。')+({rr:'輪流制（round-robin）讓雙方都不會餓死。這組工作量的結果剛好和「CPU 優先」相同，因為 CPU 每做完一筆就會停 2 拍，不會連續搶。',cpu:'CPU 優先可縮短韌體反應時間，但仍要等 DMA 這一段的 CYC 放下，不能中途打斷。',dma:'DMA 優先時，CPU 一直等到 DMA 全部搬完，這就是「餓死」（starvation）的風險。'})[pol];
+ $('arbInfo').innerHTML=`<p>總共 <b>${r.end}</b> 拍完成　｜　CPU 等待 <b>${r.cw}</b> 拍　｜　DMA 等待 <b>${r.dw}</b> 拍</p><p>${why}</p>`;
+ $('polB').querySelectorAll('button').forEach(b=>b.disabled=!r.conf)}
+pick($('topB'),[['sh','共享匯流排'],['xb','交叉開關']],top_,v=>{top_=v;arbR()});
+pick($('tgtB'),[['NFC','NFC 暫存器'],['DRAM','DRAM']],tgt,v=>{tgt=v;arbR()});
+pick($('polB'),[['rr','輪流'],['cpu','CPU 優先'],['dma','DMA 優先']],pol,v=>{pol=v;arbR()});arbR();
+
+/* ---------- 效率 ---------- */
+function simT(mode,N,L,D){const q=[],a=[];
+ if(mode==='c')for(let i=0;i<N;i++){for(let k=0;k<=L;k++)q.push([i*(L+1)+k,i]);a.push([i*(L+1)+L,i])}
+ if(mode==='b')for(let i=0;i<N;i++){if(i===0)for(let k=0;k<=L;k++)q.push([k,0]);else q.push([L+i,i]);a.push([L+i,i])}
+ if(mode==='p')for(let t=0,i=0,h=0;i<N;t++){while(h<a.length&&a[h][0]<t)h++;if(a.length-h<D){q.push([t,i]);a.push([t+L,i]);i++}else q.push([t,i,1])}
+ return {q,a,T:a[N-1][0]+1}}
+const MD=[['c','Classic','每筆等 ACK'],['b','Burst（CTI=010）','先預告位址遞增'],['p','Pipelined（B4）','不等 ACK 就發下一筆']];
+function thrR(){const L=+$('lat').value,D=+$('dep').value;$('latv').textContent=L;$('depv').textContent=D;
+ const cw=344/24;let o='<svg viewBox="0 0 360 252" role="img" aria-label="三種模式的時間軸">';
+ MD.forEach((m,j)=>{const r=simT(m[0],6,L,D),y=j*84;o+=`<text x="8" y="${y+16}" style="font-size:13px;font-weight:700">${m[1]}：${r.T} 拍</text><text x="352" y="${y+16}" text-anchor="end" style="font-size:11px">${m[2]}</text><rect x="8" y="${y+22}" width="344" height="48" rx="4" fill="var(--soft)"/>`;
+  const cell=(t,n,yy,k,st)=>`<rect x="${8+t*cw+1}" y="${yy}" width="${cw-2}" height="20" rx="3" fill="var(--${k}s)" stroke="var(--${st?'bad':k})" stroke-width="${st?2.2:1.2}"/><text x="${8+(t+.5)*cw}" y="${yy+14}" text-anchor="middle" style="font-size:10.5px">${n+1}</text>`;
+  r.q.forEach(c=>o+=cell(c[0],c[1],y+25,'m',c[2]));r.a.forEach(c=>o+=cell(c[0],c[1],y+48,'s'))});
+ $('thr').innerHTML=o+'</svg>';
+ const R=MD.map(m=>simT(m[0],1024,L,D).T),mx=Math.max(...R);
+ $('thrBars').innerHTML=R.map((T,i)=>`<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 12px"><b>${MD[i][1]}</b><span>${T} 拍 = ${(T/100).toFixed(2)} µs，${(4096/(T/100)).toFixed(0)} MB/s</span></div><div class="bar" style="height:14px"><i style="width:${100*T/mx}%"></i></div></div>`).join('');
+ $('thrInfo').innerHTML=`<p>Classic 每筆要 L + 1 = ${L+1} 拍，共 N(L+1)。Burst 與順暢的 Pipelined 只付一次延遲，約 N + L 拍。</p><p>${D===1?'<b>容量只有 1 筆時，Pipelined 退化成跟 Classic 一樣慢。</b>管線要有東西可排才有用。':D<L+1?`容量 ${D} 筆小於 L + 1 = ${L+1}，Slave 會拉高 STALL，管線出現空洞。`:`容量 ${D} 筆 ≥ L + 1 = ${L+1}，管線填滿，每拍完成一筆。`}</p><p><b>怎麼選？</b>Burst 適合位址有規律的頁資料；Pipelined 連隨機位址（例如連查多筆 L2P）也能每拍發一筆。</p>`}
+$('lat').oninput=$('dep').oninput=thrR;thrR();
+
+/* ---------- 完整流程 ---------- */
+const CC=`void read_4k(void) {
+  uint32_t lba = NVME->CMD_LBA;
+  uint32_t ppa = L2P[lba];
+  NFC->ROW = ppa;
+  NFC->CMD = 0x30;            // 開始讀頁
+  wait_irq(NFC_IRQ);          // 等 NAND
+  if (!(NFC->STATUS & 1)) return;
+  dma_copy(DRAM_BUF, NFC_BUF, 4096);
+  dma_copy(NVME_DATA, DRAM_BUF, 4096);
+  NVME->CQ_DONE = 1;
+}`;
+const FL=[
+ [1,'CPU','NVME',0,0x30000010,'0x0000_1234','取得命令','主機要讀 LBA 0x1234。CPU 收到中斷後，從 NVMe 前端讀出這個邏輯位址。'],
+ [2,'CPU','DRAM',0,0x810048D0,'0x0005_A3C7','查 L2P 表','每個項目 4 位元組，所以位址 = 0x8100_0000 + 0x1234 × 4 = 0x8100_48D0。查到實體頁 0x5A3C7。'],
+ [3,'CPU','NFC',1,0x10000004,'0x0005_A3C7','寫入列位址','就是第 2 節看過的那筆 Classic 寫入。'],
+ [4,'CPU','NFC',1,0x10000000,'0x0000_0030','下達讀取命令','NFC 收下命令後立刻回 ACK。注意：ACK 只代表「命令收到了」，不代表 NAND 讀完了。'],
+ [5,null,null,0,0,'','等待 NAND','NAND 把一頁讀到內部暫存器約需數十微秒，相當於匯流排的數千拍。這段時間匯流排是空的，可以服務其他命令。所以長時間工作要用「命令＋中斷」，不要讓 Slave 拖著 ACK 不放。'],
+ [6,'CPU','NFC',0,0x10000008,'0x0000_0001','確認狀態','NFC 發出中斷，CPU 讀 STATUS = 1：資料已在頁緩衝區，ECC 也更正完成。'],
+ [7,'CPU','DREG',1,0x40000000,'0x0000_0001','啟動 DMA','CPU 設定來源、目的與長度後（圖中省略），寫入啟動位元。之後由 DMA 當 Master。'],
+ [7,'DMA','NFC',0,0x10010000,'1024 筆 × 32 位元','DMA 讀頁緩衝區','位址連續遞增，使用 burst：CTI = 010，最後一筆 CTI = 111。讀與寫會分段交替進行。'],
+ [7,'DMA','DRAM',1,0x80000000,'1024 筆 × 32 位元','DMA 寫入 DRAM','資料放進 DRAM 緩衝區。共享匯流排上，每搬完一段就放下 CYC，讓 CPU 有機會插隊。'],
+ [8,'DMA','DRAM',0,0x80000000,'1024 筆 × 32 位元','DMA 讀回 DRAM','第二次 DMA：從 DRAM 緩衝區取出資料。'],
+ [8,'DMA','NVME',1,0x30010000,'1024 筆 × 32 位元','送往主機','寫到 NVMe 前端的資料埠，再經 PCIe 送到主機記憶體。'],
+ [9,'CPU','NVME',1,0x30000020,'0x0000_0001','回報完成','CPU 寫入完成旗標，NVMe 前端通知主機。一次 4 KB 讀取結束！']];
+player(['f0','fp','fn','fa'],()=>FL.length,i=>{const f=FL[i];code($('ccode'),CC,f[0]);
+ arch($('arch6'),f[1]?{m:f[1],s:f[2],w:f[3]}:{sel:'NAND'});$('flbar').style.width=100*i/(FL.length-1)+'%';
+ $('flInfo').innerHTML=`<p><b>步驟 ${i+1}／${FL.length}：${f[6]}</b></p>`+(f[1]?`<p class="mono"><span class="mm">${f[1]}</span> → <span class="sl">${INFO[f[2]][0].replace(/（.*/,'')}</span>　${f[3]?'寫 WE=1':'讀 WE=0'}<br>ADR ${hex(f[4])}　DAT ${f[5]}</p>`:'<p class="mono">匯流排閒置，CYC = 0</p>')+`<p>${f[7]}</p>`}).reset();
+
+/* ---------- 卡通老師（原創角色） ---------- */
+const AV=`<svg viewBox="0 0 200 230" aria-hidden="true"><g class="bodyg">
+<path d="M100 132Q52 150 46 214M100 132Q148 150 154 214" fill="none" stroke="#8d7550" stroke-width="34" stroke-linecap="round"/>
+<path d="M100 132Q52 150 46 214M100 132Q148 150 154 214" fill="none" stroke="#f7ecd2" stroke-width="28" stroke-linecap="round"/>
+<ellipse cx="100" cy="100" rx="46" ry="48" fill="#f7ecd2" stroke="#8d7550" stroke-width="3"/>
+<path d="M78 146L100 156 122 146 122 166 100 156 78 166Z" fill="#1f5fd0"/>
+<path d="M66 60Q100 44 134 60V46H66Z" fill="#2b3550"/><path d="M42 42L100 20 158 42 100 62Z" fill="#3a4770"/>
+<g class="hairL"><path d="M150 44V72" stroke="#e0a100" stroke-width="3"/><circle cx="150" cy="76" r="5" fill="#e0a100"/></g>
+<ellipse class="blush" cx="72" cy="112" rx="8" ry="5" fill="#f08080"/><ellipse class="blush" cx="128" cy="112" rx="8" ry="5" fill="#f08080"/>
+<path class="brow browL" d="M72 80Q80 75 90 79" stroke="#6b5230" stroke-width="3.4" fill="none" stroke-linecap="round"/><path class="brow browR" d="M110 79Q120 75 128 80" stroke="#6b5230" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+<g class="eyes"><ellipse cx="82" cy="95" rx="5.5" ry="7" fill="#2a2320"/><ellipse cx="118" cy="95" rx="5.5" ry="7" fill="#2a2320"/><circle cx="84" cy="92" r="1.9" fill="#fff"/><circle cx="120" cy="92" r="1.9" fill="#fff"/></g>
+<path class="mo n" d="M88 120Q100 126 112 120" stroke="#8a4a3a" stroke-width="3" fill="none" stroke-linecap="round"/><path class="mo s" d="M84 116Q100 138 116 116Q100 122 84 116Z" fill="#9b3a2c" stroke="#8a4a3a" stroke-width="2" stroke-linejoin="round"/><path class="mo f" d="M88 126Q100 116 112 126" stroke="#8a4a3a" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path class="sweat" d="M146 84Q152 96 146 100 140 96 146 84Z" fill="#7cc3f0"/>
+<text class="spark" x="22" y="70" font-size="20">✦</text><text class="spark" x="168" y="64" font-size="16">✦</text><text class="spark" x="164" y="126" font-size="13">✦</text></g></svg>`;
+function mkAv(el,bub){el.innerHTML=AV;let tm;const re=c=>{void el.offsetWidth;el.classList.add(c)};
+ return (m,text,hold)=>{clearTimeout(tm);el.classList.remove('smile','frown','hop','shake');if(m){el.classList.add(m);re(m==='smile'?'hop':'shake')}
+  bub.textContent=text;bub.className='bubble'+(m==='smile'?' good':m==='frown'?' bad':'');if(!hold)tm=setTimeout(()=>{el.classList.remove('smile','frown');bub.className='bubble'},3200)}}
+const av1=mkAv($('av1'),$('bub1')),av2=mkAv($('av2'),$('bub2'));
+const ST=['Wishbone 就是鳥類胸前那根 Y 形的「許願骨」。','這個名字由 Silicore 公司的 Wade Peterson 提出：分開的輸入與輸出資料線接上三態邏輯時，正好呈 Y 字形。','Silicore 在 1999 年 6 月的 DAC 會議上公開發表 Wishbone。','2002 年 8 月，規格的維護工作由 Silicore 移交給 OpenCores。','Wishbone 規格屬於公有領域，任何人都能自由複製與使用。','2010 年的 B4 版加入 pipelined 模式，所以才有 STALL 信號。'];
+let si=0;$('av1').onclick=()=>av1('smile',ST[si++%ST.length]);
+
+/* ---------- 小測驗 ---------- */
+const QZ=[
+ {q:'Classic 模式中，一筆傳輸在什麼時候完成？',a:['時脈上升緣時 STB 與 ACK 都為 1','STB 剛由 0 變成 1 的時候','CYC 剛由 0 變成 1 的時候','ADR 送出後固定一拍'],e:'「我要」與「好了」同時成立，才算握手成功。',h:'要有問，也要有答喔！回第 2 節看看。'},
+ {q:'CYC 和 STB 的差別是什麼？',a:['CYC 表示整段佔用，STB 表示這一筆有效','CYC 由 Slave 驅動，STB 由 Master 驅動','CYC 用於寫入，STB 用於讀取','兩者完全相同，只是備援'],e:'一段 CYC 期間可以包含許多筆 STB。仲裁器看的是 CYC。',h:'想想 DMA 搬一整段資料時，哪個信號從頭到尾都不放。'},
+ {q:'DRAM 還沒準備好資料，在 Classic 模式中它該怎麼做？',a:['先不拉高 ACK，讓 Master 等待','先拉高 ACK，資料晚點再補','把 Master 的 STB 拉低','改變時脈頻率'],e:'晚回 ACK 就是插入等待週期，Slave 藉此控制速度。',h:'Slave 只能控制自己驅動的橘色信號。'},
+ {q:'NAND 讀一頁要數十微秒。NFC 收到讀取命令後，怎麼做最好？',a:['立刻回 ACK，讀完再用中斷通知','等 NAND 讀完才回 ACK','一直回 ERR 直到讀完','讓 CPU 一直佔住 CYC 等待'],e:'ACK 代表命令已收下。若拖著 ACK，共享匯流排會被卡住數千拍。',h:'其他人也要用匯流排！看看第 6 節的步驟 4 和 5。'},
+ {q:'Pipelined 模式為什麼比 Classic 快？',a:['不等前一筆 ACK，就能送出下一筆請求','時脈頻率會自動加倍','資料線的寬度加倍','省略了 ACK 信號'],e:'延遲沒有消失，只是多筆請求的延遲重疊了，所以總共約 N + L 拍。',h:'第 5 節的圖中，藍色格子是不是一個接一個？'},
+ {q:'改用交叉開關後，CPU 和 DMA 什麼時候仍然要排隊？',a:['兩者同時存取同一個 Slave','兩者同時存取不同的 Slave','CPU 讀取而 DMA 寫入不同的 Slave','永遠不需要排隊'],e:'交叉開關提供多條路，但每個 Slave 一次仍只服務一位。',h:'到第 4 節把 CPU 存取對象切成 DRAM 試試。'}];
+const PR=['答對了！握手成功！','ACK！完全正確！','漂亮，零等待週期！','很好，觀念很清楚！'];
+let done,ok,run;
+function quiz(){done=ok=run=0;$('quiz').innerHTML=QZ.map((z,i)=>{const o=z.a.map((t,k)=>[t,k]);for(let k=o.length-1;k>0;k--){const r=Math.floor(Math.random()*(k+1));[o[k],o[r]]=[o[r],o[k]]}
+  return `<div class="q" data-i="${i}" style="margin-bottom:20px"><p><b>${i+1}. ${z.q}</b></p><div style="display:grid;gap:8px">${o.map(x=>`<button data-k="${x[1]}" style="text-align:left">${x[0]}</button>`).join('')}</div><p class="ex" aria-live="polite" style="margin:8px 0 0"></p></div>`}).join('')+'<div id="score"></div>'}
+$('quiz').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='again'){quiz();av2('','新的一輪！慢慢想，看清楚題目。');return}
+ const q=b.closest('.q'),z=QZ[q.dataset.i],r=b.dataset.k==='0';q.querySelectorAll('button').forEach(x=>{x.disabled=true;if(x.dataset.k==='0')x.style.cssText+='border:2px solid var(--ok);color:var(--ok);opacity:1;font-weight:700'});
+ if(!r)b.style.cssText+='border:2px solid var(--bad);color:var(--bad);opacity:1';q.querySelector('.ex').textContent=(r?'✔ 正確！':'✘ ')+z.e;
+ done++;if(r){ok++;run++;av2('smile',run>=3?`連對 ${run} 題！你就是匯流排大師！`:PR[Math.floor(Math.random()*PR.length)])}else{run=0;av2('frown',z.h)}
+ if(done===QZ.length){const s=ok;$('score').innerHTML=`<p><b style="font-size:1.3rem">得分：${s} / ${QZ.length}</b></p><button id="again">再做一次</button>`;
+  setTimeout(()=>{if(done===QZ.length)av2(s>=4?'smile':'frown',s===6?'滿分！可以去設計 SSD 控制器了！':s>=4?'很不錯！再看看答錯的題目就完美了。':'別灰心，回第 2 節把握手再播一次吧。',true)},3300)}};
+quiz();
+}
+</script>
+</body>
+</html>
